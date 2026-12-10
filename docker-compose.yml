@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  mariadb:
+    image: mariadb:10.6
+    container_name: nethra-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: thoughtfirst
+      MYSQL_USER: thoughtfirst
+      MYSQL_PASSWORD: thoughtfirst_dev_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: dev.Dockerfile
+    container_name: nethra-api
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      - PORT=3002
+      - NODE_ENV=development
+      - DB_HOST=mariadb
+      - DB_PORT=3306
+      - DB_NAME=thoughtfirst
+      - DB_USER=thoughtfirst
+      - DB_PASSWORD=thoughtfirst_dev_password
+      - JWT_SECRET=localdevsecret12345678901234567890
+      - FRONTEND_URL=http://localhost:3001
+      - MISTRAL_API_KEY=not_configured
+    ports:
+      - "3002:3002"
+    volumes:
+      - ./apps/api:/app
+    command: sh -c "sleep 10 && node index.js"  # Wait for DB to be ready
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: dev.Dockerfile
+    container_name: nethra-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      - VITE_API_URL=http://localhost:3002
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./apps/web:/app
+
+volumes:
+  mariadb_data:
